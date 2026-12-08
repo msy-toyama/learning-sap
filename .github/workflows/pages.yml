@@ -1,4 +1,4 @@
-name: Deploy SAP Study to GitHub Pages
+name: Deploy Workplace English Studio
 
 on:
   push:
@@ -7,28 +7,84 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
+  audio:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [us-f, us-m, uk-f, uk-m]
+        shard: [0, 1, 2, 3, 4]
+    env:
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Index the audio text
+        id: corpus
+        run: |
+          node scripts/build-audio.cjs build/site build/corpus.json
+          echo "key=$(sha256sum build/corpus.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Restore generated clips
+        id: clips
+        uses: actions/cache@v4
+        with:
+          path: build/site/audio
+          key: studio-clips-${{ matrix.profile }}-${{ matrix.shard }}-${{ steps.corpus.outputs.key }}-${{ hashFiles('scripts/render-audio.py', 'scripts/audio-requirements.txt', '.github/workflows/pages.yml') }}
+      - uses: actions/setup-python@v5
+        if: steps.clips.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/audio-requirements.txt
+      - name: Generate pronunciation files
+        if: steps.clips.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install -r scripts/audio-requirements.txt
+          python scripts/render-audio.py build/corpus.json build/site/audio/v1 build/models '${{ matrix.profile }}' --shard '${{ matrix.shard }}' --shards 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio-${{ matrix.profile }}-${{ matrix.shard }}
+          path: build/site/audio/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   deploy:
+    needs: audio
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: audio-*
+          merge-multiple: true
+          path: build/site/audio
+      - name: Verify audio files and assemble the site
+        run: node scripts/build-audio.cjs build/site build/corpus.json --verify
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: build/site
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4

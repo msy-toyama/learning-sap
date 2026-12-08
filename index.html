@@ -14,6 +14,20 @@
   }catch(e){document.documentElement.dataset.theme="studio";}
 })();
 </script>
+<script id="audio-keys">
+const AUDIO_VERSION = 'v1';
+const VOICE_SAMPLE = 'Could you walk me through the current business process? We need to reconcile the figures and confirm the next steps before proceeding.';
+const wordRE = /[A-Za-z][A-Za-z0-9]*(?:[’'/-][A-Za-z0-9]+)*/g;
+function speechText(text) {
+  return String(text ?? '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+}
+function speechKey(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+</script>
+<script type="application/json" id="audio-index">[]</script>
 <style>
 :root {
   color-scheme: light;
@@ -191,7 +205,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 15px/1.7 var(--font-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 h1, h2, h3 { text-wrap: balance; }
 button, input, select { font: inherit; color: inherit; }
@@ -1535,6 +1549,7 @@ html[data-theme=dark] .filter-pill[aria-pressed=true] { color: #090c12; }
   align-items: center;
 }
 .lex-player.is-idle .lex-kicker { display: none; }
+.lex-player.is-idle #clearWord { display: none; }
 .lex-content { min-width: 0; }
 .lex-kicker { font-size: 9.5px; letter-spacing: 0.14em; font-weight: 800; color: var(--accent); margin-bottom: 3px; }
 .lex-empty { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -1555,6 +1570,7 @@ html[data-theme=dark] .filter-pill[aria-pressed=true] { color: #090c12; }
 .lex-actions button { min-width: 32px; min-height: 32px; padding: 4px 8px; font-size: 12.5px; border-radius: 8px; }
 .audio-notice { display: none; grid-column: 1 / -1; font-size: 12px; color: var(--accent); border-top: 1px solid var(--line); padding-top: 5px; font-weight: 650; }
 .audio-notice:not(:empty) { display: block; }
+.settings-audio-status { margin: 8px 0 0; }
 
 /* Selection Floating Bar */
 .selection {
@@ -1579,6 +1595,7 @@ dialog {
   background: var(--panel);
   color: var(--text);
   width: min(620px, 94vw);
+  max-height: 86vh;
   max-height: 86dvh;
   overflow: auto;
   padding: 24px;
@@ -1599,7 +1616,7 @@ dialog h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -0.025em; }
 .settingsrow select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); padding: 8px 10px; border-radius: 9px; }
 .settingactions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 
-.voice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.voice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .voice-grid .settingsrow { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 11px; margin: 0; background: var(--panel-2); }
 .voice-grid .small { overflow-wrap: anywhere; min-height: 2.3em; font-size: 11px; }
 .voice-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
@@ -1666,11 +1683,11 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
     top: 0;
     width: min(300px, 86vw);
     transform: translateX(-105%);
+    visibility: hidden;
     opacity: 1 !important;
-    pointer-events: auto !important;
     box-shadow: var(--shadow-lg);
   }
-  .sidebar.open { transform: translateX(0); }
+  html .sidebar.open { transform: translateX(0); visibility: visible; pointer-events: auto; }
   .mobile { display: inline-flex; }
   .desktop-toggle { display: none; }
   .top { grid-template-columns: auto 1fr auto; padding: 7px 12px; }
@@ -1700,6 +1717,27 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
   .dialogue-thread::before { display: none; }
   .foot { flex-direction: column; }
   .foot a { max-width: 100%; }
+  .selection { right: 10px; left: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .lex-player.is-idle { right: 10px; max-width: calc(100% - 20px); }
+  .lex-empty { white-space: normal; }
+  .settingsrow select, .sidebar-search-wrap input, .search-main input, .search-main select,
+  .cmd-input-wrap input, .vocab-toolbar input, .shadowing-controls select,
+  .quiz-controls select, .practice-config select { font-size: 16px; }
+  .cmd-input-wrap input { min-width: 0; }
+  .term-actions { flex-wrap: wrap; }
+}
+
+@media (max-width: 450px) {
+  .top { grid-template-columns: auto 1fr auto; column-gap: 5px; row-gap: 4px; padding-inline: 8px; }
+  .top-center { justify-content: flex-start; }
+  .top-right { gap: 4px; }
+  .top .top-icon-btn, .top .cmd-trigger, .top .quick-rate { min-height: 40px; }
+  .top-stop-btn { width: 40px; min-height: 40px; justify-content: center; padding: 0; }
+  .top-stop-btn span { display: none; }
+  .top-right .ja-mode-switch button { min-height: 38px; padding-inline: 5px; }
+  .top .quick-rate { padding-inline: 4px; }
+  .lex-player:not(.is-idle) .lex-actions { flex-direction: column; }
+  .voice-grid .settingsrow { min-width: 0; }
 }
 
 @media (pointer: coarse) {
@@ -1747,7 +1785,7 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
   <div class="content">
     <header class="top">
       <div class="top-left">
-        <button type="button" id="menu" class="mobile top-icon-btn" aria-label="目次">☰ 目次</button>
+        <button type="button" id="menu" class="mobile top-icon-btn" aria-label="目次" aria-expanded="false" aria-controls="sidebar">☰ 目次</button>
         <button type="button" id="toggleSidebar" class="desktop-toggle ghost-btn" title="サイドバー切替 (⌘B / [)" aria-label="サイドバーを開閉">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/></svg>
         </button>
@@ -1765,7 +1803,7 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
       </div>
 
       <div class="top-right">
-        <button type="button" id="topStop" class="top-stop-btn" aria-label="音声を停止">■ 停止</button>
+        <button type="button" id="topStop" class="top-stop-btn" aria-label="音声を停止">■<span aria-hidden="true"> 停止</span></button>
         <div class="ja-mode-switch" role="group" aria-label="日本語表示モード">
           <button type="button" data-jamode="on" aria-pressed="true" title="日本語を表示">和訳</button>
           <button type="button" data-jamode="peek" aria-pressed="false" title="和訳をぼかしてタップで表示">ぼかし</button>
@@ -1803,7 +1841,7 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
 
 <div class="selection hidden" id="selection">
   <button type="button" id="selection-play">▶ 選択範囲を再生</button>
-  <button type="button" id="selection-stop">■</button>
+  <button type="button" id="selection-stop" aria-label="選択範囲の再生を停止">■</button>
   <button type="button" id="selection-close" aria-label="閉じる">×</button>
 </div>
 
@@ -1822,8 +1860,10 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
   </div>
 </dialog>
 
-<dialog id="voiceDialog">
-  <h2>設定</h2>
+<audio id="lessonAudio" preload="none" playsinline hidden></audio>
+
+<dialog id="voiceDialog" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">設定</h2>
   <div class="settingsrow">
     <label for="theme">カラーテーマ</label>
     <select id="theme">
@@ -1851,7 +1891,7 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
     </select>
   </div>
   <h3 class="settings-sub">音声プロファイル</h3>
-  <p class="small">Google US / UK English、Natural / Neural、Premium / Enhanced などの高品質音声を優先選択します。</p>
+  <p class="small">教材音声は米国・英国英語の男女4種類です。端末の英語音声も選べます。</p>
   <div class="settingsrow">
     <label for="profile">使用する音声</label>
     <select id="profile">
@@ -1862,7 +1902,7 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
     </select>
   </div>
   <div class="voice-summary">
-    <b id="quality-count" role="status">音声を確認中</b>
+    <b id="quality-count" role="status">教材音声を確認中</b>
     <button id="refreshVoices" type="button">再検出</button>
   </div>
   <div class="voice-grid">
@@ -1872,10 +1912,10 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
     <div class="settingsrow"><label for="voice-uk-f">UK 女性</label><select id="voice-uk-f"></select><span class="small" id="count-uk-f"></span><button class="voice-test" data-voice-test="uk-f" type="button">▶ 試聴</button></div>
   </div>
   <div class="settingsrow">
-    <label for="allowFallback">高品質音声が見つからない場合のフォールバック</label>
+    <label for="allowFallback">教材音声を使えない場合の端末読み上げ</label>
     <select id="allowFallback">
-      <option value="on">ON（端末の標準英語音声で自動再生）</option>
-      <option value="off">OFF（高品質音声のみ厳格に使用）</option>
+      <option value="on">ON（端末の英語音声を使う）</option>
+      <option value="off">OFF（端末の英語音声は手動で選んだ場合に使う）</option>
     </select>
   </div>
   <div class="settingsrow">
@@ -1892,6 +1932,7 @@ dialog.cmd-dialog { padding: 0; overflow: hidden; width: min(600px, 94vw); }
     </div>
     <button type="button" class="primary" id="closeSettings">閉じる</button>
   </div>
+  <p id="settingsAudioStatus" class="small settings-audio-status" role="status" hidden></p>
 </dialog>
 
 <script>
@@ -1951,7 +1992,10 @@ if (!progress.stats || typeof progress.stats !== 'object') progress.stats = { au
 function saveProgress() { save('progress-v6', progress); }
 
 const synth = window.speechSynthesis;
-let activeBtn = null, activePrevHTML = '', generation = 0, voices = [], last = null, selected = '', utterance = null;
+const lessonAudio = $('#lessonAudio');
+const audioIndex = new Set(JSON.parse($('#audio-index').textContent));
+let activeBtn = null, activePrevHTML = '', activePrevLabel = null;
+let generation = 0, voices = [], last = null, selected = '', cancelPlayback = null;
 let current = 'home', mode = 'overview', query = '', filter = 'all', anchor = '';
 let vocabStatusFilter = 'all';
 let mutedRoles = new Set();
@@ -2083,7 +2127,6 @@ function syncBookmarkButtons(cid, idx1, starred) {
 }
 
 /* ===== Contextual Word Inspector Engine (100% V5 Fidelity) ===== */
-const wordRE = /[A-Za-z][A-Za-z0-9]*(?:[’'/-][A-Za-z0-9]+)*/g;
 const wn = t => String(t).toLowerCase().replace(/’/g, "'");
 function words(t, whole = null, offset = 0) {
   t = String(t ?? '');
@@ -2297,7 +2340,7 @@ function decorateEnglish() {
   const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT, {
     acceptNode: n => {
       let p = n.parentElement;
-      if (!p || p.closest('[data-word],button,a,select,option,input,script,style,svg,.eyebrow,.speaker,.idx,.number,.turn-no,.source-note,.lex-player,.kbd-hint,.kbd-mini,.stat-val,.ch-mini-stat,.flash-term,.quiz-prompt,.ring-label,.mini-kpi') || !/[A-Za-z]/.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
+      if (!p?.closest('[lang="en"], .en') || p.closest('[data-word],button,a,select,option,input,script,style,svg') || !/[A-Za-z]/.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }
   });
@@ -2802,7 +2845,13 @@ const refs = [
   ['IFRS — Supporting materials', 'https://www.ifrs.org/supporting-implementation/supporting-materials-by-ifrs-standards/'],
   ['Mayer — Using multimedia for e-learning', 'https://onlinelibrary.wiley.com/doi/10.1111/jcal.12197'],
   ['Council of Europe — Action-oriented language learning', 'https://www.coe.int/en/web/common-european-framework-reference-languages/action-orientation-in-the-classroom'],
-  ['MDN — Web Speech API voices', 'https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/getVoices']
+  ['MDN — Web Speech API voices', 'https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis/getVoices'],
+  ['Piper — 教材音声の生成エンジン', 'https://github.com/OHF-Voice/piper1-gpl'],
+  ['Piper Kristin / John — Bryce Beattie、LibriVoxの公開録音を使用', 'https://brycebeattie.com/files/tts/'],
+  ['Piper Cori — Cori Samuel、Hi-Fi TTS / NVIDIA（CC BY 4.0）', 'https://www.openslr.org/109/'],
+  ['Piper Northern English Male — OpenSLR British English corpus（CC BY-SA 4.0）', 'https://www.openslr.org/83/'],
+  ['教材音声のライセンス · CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+  ['教材音声のライセンス · CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/']
 ];
 function sources() {
   return heading('References & scope', '参照先・利用上の注意', 'ABOUT') + `<div class="card"><p class="ja">公式情報を用語体系と概念の確認に利用しています。英語例文・対話・メールは独自に作成した架空例です。特定の会社のデータ、プロジェクト、会計方針を示すものではありません。</p><div class="source-list">${refs.map(x => `<a href="${esc(x[1])}" target="_blank" rel="noopener noreferrer">${esc(x[0])}</a>`).join('')}</div><p class="ja">会計基準は国・会社・適用時期に依存し、SAP機能もエディション・リリース・設定によって異なります。英語で理解・説明するための資料として使用してください。</p></div>`;
@@ -2818,7 +2867,7 @@ let practiceState = {
 const allTermRecords = [];
 for (const c of chapters) {
   c.items.forEach((item, i) => {
-    allTermRecords.push({ cid: c.id, ctitle: c.title, group: c.group, idx1: i + 1, term: item[0], def: item[1], exEn: item[2], exJa: item[3] });
+    allTermRecords.push({ cid: c.id, ctitle: c.title, group: c.group, idx1: i + 1, term: item[0], def: item[1], exEn: item[2], exJa: item[3], cloze: findCloze(item[0], item[2]) });
   });
 }
 function shuffle(arr) {
@@ -2826,12 +2875,14 @@ function shuffle(arr) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-function buildClozeRegex(term) {
+function findCloze(term, example) {
   const base = term.replace(/\s*\(.*?\)\s*/g, '').trim();
   const paren = term.match(/\(([^)]+)\)/)?.[1]?.trim();
   const cands = [base, paren].filter(Boolean).sort((a, b) => b.length - a.length);
   const pattern = cands.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:s|es|ed|ing|d)?').join('|');
-  return new RegExp(`(?<![A-Za-z0-9])(${pattern})(?![A-Za-z0-9])`, 'i');
+  if (!pattern) return null;
+  const match = new RegExp(`(^|[^A-Za-z0-9])(${pattern})(?![A-Za-z0-9])`, 'i').exec(example);
+  return match ? { start: match.index + match[1].length, answer: match[2] } : null;
 }
 function getPracticePool(scope, pMode) {
   let base;
@@ -2840,16 +2891,13 @@ function getPracticePool(scope, pMode) {
   else if (scope.startsWith('group:')) { const g = scope.slice(6); base = allTermRecords.filter(r => r.group === g); }
   else if (chapters.some(c => c.id === scope)) base = allTermRecords.filter(r => r.cid === scope);
   else base = allTermRecords;
-  if (pMode === 'cloze') {
-    const clean = base.filter(r => buildClozeRegex(r.term).test(r.exEn));
-    if (clean.length) return clean;
-  }
-  return base;
+  return pMode === 'cloze' ? base.filter(r => r.cloze) : base;
 }
 function initPracticeDeck(scope, pMode, customDeck = null) {
   practiceState.scope = scope || practiceState.scope || 'all';
   practiceState.mode = pMode || practiceState.mode || 'flashcards';
-  let pool = customDeck ? shuffle(customDeck) : shuffle(getPracticePool(practiceState.scope, practiceState.mode));
+  const items = customDeck || getPracticePool(practiceState.scope, practiceState.mode);
+  let pool = shuffle(practiceState.mode === 'cloze' ? items.filter(r => r.cloze) : items);
   if (!customDeck && practiceState.batchSize > 0) pool = pool.slice(0, practiceState.batchSize);
   practiceState.deck = pool;
   practiceState.totalUnique = pool.length;
@@ -2867,8 +2915,13 @@ function initPracticeDeck(scope, pMode, customDeck = null) {
 function buildQuizOptions() {
   const cur = practiceState.deck[practiceState.idx];
   if (!cur) { practiceState.options = []; return; }
-  const distractors = shuffle(allTermRecords.filter(r => r.term !== cur.term)).slice(0, 3);
-  practiceState.options = shuffle([cur, ...distractors]);
+  const key = r => practiceState.mode === 'cloze' ? r.term.toLowerCase() : r.def;
+  const distinct = new Map([[key(cur), cur]]);
+  for (const r of shuffle(allTermRecords)) {
+    if (distinct.size === 4) break;
+    if (r.term !== cur.term && !distinct.has(key(r))) distinct.set(key(r), r);
+  }
+  practiceState.options = shuffle([...distinct.values()]);
 }
 
 function practicePage() {
@@ -2884,7 +2937,8 @@ function practicePage() {
   let stageHtml = '';
 
   if (!ps.deck.length) {
-    stageHtml = `<div class="quiz-box" style="text-align:center"><h3>対象の単語がありません</h3><p class="ja">別の出題範囲を選ぶか、用語カードで「☆ 単語帳」を押して単語を保存してください。</p><button type="button" class="primary" style="padding:9px 18px" data-practice-scope="all">全${counts.terms}語から出題する</button></div>`;
+    const hint = ps.mode === 'cloze' ? '穴埋めに使える例文がある範囲を選んでください。' : '別の出題範囲を選ぶか、用語カードで「☆ 単語帳」を押して単語を保存してください。';
+    stageHtml = `<div class="quiz-box" style="text-align:center"><h3>対象の単語がありません</h3><p class="ja">${hint}</p><button type="button" class="primary" style="padding:9px 18px" data-practice-scope="all">全${counts.terms}語から出題する</button></div>`;
   } else if (ps.done) {
     const denom = ps.totalUnique || ps.deck.length || 1;
     const shownScore = Math.min(ps.score, denom);
@@ -2991,17 +3045,10 @@ function practicePage() {
     `;
   } else {
     const bm = isBookmarked(cur.cid, cur.idx1);
-    const re = buildClozeRegex(cur.term);
-    let blanked;
-    const m = cur.exEn.match(re);
-    if (m) {
-      const before = esc(cur.exEn.slice(0, m.index));
-      const matched = esc(m[0]);
-      const after = esc(cur.exEn.slice(m.index + m[0].length));
-      blanked = `${before}<span class="cloze-blank">${ps.answered ? matched : '______'}</span>${after}`;
-    } else {
-      blanked = `${esc(cur.exEn)} <span class="cloze-blank">${ps.answered ? esc(cur.term) : '______'}</span>`;
-    }
+    const { start, answer } = cur.cloze;
+    const before = esc(cur.exEn.slice(0, start));
+    const after = esc(cur.exEn.slice(start + answer.length));
+    const blanked = `${before}<span class="cloze-blank">${ps.answered ? esc(answer) : '______'}</span>${after}`;
     stageHtml = `
       <div class="quiz-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -3121,9 +3168,10 @@ for (const c of email) idx.push({ kind: 'Email', group: c.group, route: c.id, na
 formulas.forEach((x, i) => idx.push({ kind: 'Formula', group: 'Formula', route: 'formula/item/' + (i + 1), name: x[0], desc: x[1], extra: x.slice(2).join(' '), context: 'Finance formulas' }));
 
 function queryIdx(qStr, grp = 'all') {
-  let q = qStr.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const normalized = qStr.trim().toLowerCase();
+  let q = normalized.split(/\s+/).filter(Boolean);
   let a = idx.filter(x => (grp === 'all' || x.group === grp) && q.every(w => (x.name + ' ' + x.desc + ' ' + x.extra + ' ' + x.context + ' ' + x.kind).toLowerCase().includes(w)));
-  if (q.length) a.sort((a, b) => Number(b.name.toLowerCase().includes(qStr.toLowerCase())) - Number(a.name.toLowerCase().includes(qStr.toLowerCase())));
+  if (q.length) a.sort((a, b) => Number(b.name.toLowerCase().includes(normalized)) - Number(a.name.toLowerCase().includes(normalized)));
   return a;
 }
 function searchPage() {
@@ -3264,7 +3312,7 @@ function route() {
     if (target) requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView({ block: 'start' }));
     else window.scrollTo(0, 0);
   };
-  if (hasMounted && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (hasMounted && document.startViewTransition && !window.matchMedia('(max-width: 860px), (prefers-reduced-motion: reduce)').matches) {
     try { document.startViewTransition(doRender); } catch { doRender(); }
   } else {
     hasMounted = true;
@@ -3279,7 +3327,7 @@ const profiles = [
   ['uk-m', 'en-GB', 'UK 男性', 'm'],
   ['uk-f', 'en-GB', 'UK 女性', 'f']
 ];
-const NOVELTY_RE = /\b(albert|bahh|bass|bad news|bells|boing|boeing|bubbles|cellos|deranged|hysterical|junior|pipe organ|princess|trinoids|whisper|zarvox|compact|novelty|espeak|mbrola|robot|good news|fred|ralph|bruce)\b/i;
+const NOVELTY_RE = /\b(albert|bahh|bass|bad news|bells|boing|boeing|bubbles|cellos|deranged|hysterical|junior|pipe organ|princess|trinoids|whisper|zarvox|novelty|robot|good news|ralph|bruce)\b/i;
 
 function profile() { return profiles.find(x => x[0] === prefs.profile) || profiles[1]; }
 
@@ -3301,20 +3349,21 @@ function apply() {
   if (cmdFoot) cmdFoot.textContent = `全${counts.terms}語 · ${counts.chapters}章 · ${counts.scenes}会話`;
 }
 
-function status(title, sub = '') {
-  const n = $('#audioNotice');
-  if (!n) return;
-  n.textContent = /再生でき|未設定|音声エラー|シャドーイング/.test(title) ? (title + (sub ? '：' + sub : '')) : '';
+function status(message = '') {
+  for (const node of [$('#audioNotice'), $('#settingsAudioStatus')]) {
+    node.textContent = message;
+    node.hidden = !message;
+  }
 }
 
 function clearActive() {
   if (activeBtn) {
     activeBtn.classList.remove('playing');
-    if (activePrevHTML) activeBtn.innerHTML = activePrevHTML;
+    activeBtn.innerHTML = activePrevHTML;
+    if (activePrevLabel === null) activeBtn.removeAttribute('aria-label');
+    else activeBtn.setAttribute('aria-label', activePrevLabel);
   }
   activeBtn = null;
-  activePrevHTML = '';
-  utterance = null;
   document.body.classList.remove('is-speaking');
   $$('.scene-turn.turn-active').forEach(el => el.classList.remove('turn-active'));
   $$('.turn-countdown').forEach(el => { el.style.transition = 'none'; el.style.width = '0%'; });
@@ -3322,124 +3371,232 @@ function clearActive() {
 function stop(show = true) {
   generation++;
   clearTimeout(seqTimer);
-  synth?.cancel();
+  cancelPlayback?.();
   clearActive();
-  if (show) status('');
+  if (show) status();
+}
+
+function readVoices() {
+  try { return synth?.getVoices() ?? []; }
+  catch { return []; }
 }
 function gender(v) {
-  let n = v.name.toLowerCase();
-  if (/\bfemale\b/.test(n)) return 'f';
-  if (/\bmale\b/.test(n)) return 'm';
-  if (/\b(samantha|ava|allison|susan|kate|serena|martha|zira|aria|jenny|sonia|hazel|libby|michelle|emma|amy|joanna|salli|kendra|kimberly|ivy|nicole|victoria|shelley|nicky|zoe|ana|arielle|ashley|cora|elizabeth|jane|nancy|sara|amber|bella|jessica|maisie|abbi|sophie|olivia|isabella|luna|andrea|alloy|bree)\b/.test(n)) return 'f';
-  if (/\b(alex|tom|evan|nathan|oliver|daniel|arthur|guy|davis|mark|david|ryan|brian|george|matthew|joey|justin|james|aaron|gordon|reed|andrew|brandon|christopher|eric|jacob|jason|roger|steffan|thomas|william|alfie|elliot|ethan|noah|owen)\b/.test(n)) return 'm';
+  const name = v.name.toLowerCase();
+  if (/\bfemale\b|\b(samantha|ava|allison|susan|kate|serena|martha|zira|aria|jenny|sonia|hazel|libby|michelle|emma|amy|joanna|salli|kendra|kimberly|ivy|nicole|victoria|shelley|nicky|zoe|ana|arielle|ashley|cora|elizabeth|jane|nancy|sara|amber|bella|jessica|maisie|abbi|sophie|olivia|isabella|luna|andrea)\b/.test(name)) return 'f';
+  if (/\bmale\b|\b(alex|tom|evan|nathan|oliver|daniel|arthur|guy|davis|mark|david|ryan|brian|george|matthew|joey|justin|james|aaron|gordon|reed|andrew|brandon|christopher|eric|jacob|jason|roger|steffan|thomas|william|alfie|elliot|ethan|noah|owen)\b/.test(name)) return 'm';
   return '?';
 }
 function quality(v) {
-  const n = v.name.trim();
-  if (NOVELTY_RE.test(n)) return 0;
-  if (/^google (?:us|uk) english\b/i.test(n)) return /\b(natural|neural|hd)\b/i.test(n) ? 600 : 500;
-  if (/\b(?:natural|neural)\b/i.test(n)) return /\b(?:hd|dragonhd)\b/i.test(n) ? 590 : 550;
-  if (/\b(?:premium|high quality)\b/i.test(n)) return 450;
-  if (/\benhanced\b/i.test(n)) return 400;
-  return 0;
+  if (/\b(natural|neural|premium)\b|^google (?:us|uk) english\b/i.test(v.name)) return 3;
+  if (/\benhanced\b/i.test(v.name)) return 2;
+  return Number(v.localService || v.default);
 }
-function pool(p) {
-  return voices.filter(v => v.lang.replace(/_/g, '-').toLowerCase() === p[1].toLowerCase() && quality(v) > 0 && (gender(v) === p[3] || gender(v) === '?')).sort((a, b) => quality(b) - quality(a) || a.name.localeCompare(b.name));
+function voiceLanguage(v) {
+  return v.lang.replace(/_/g, '-').toLowerCase();
 }
-function chosen(p) {
-  const a = pool(p), manual = a.find(v => v.voiceURI === prefs.voices?.[p[0]]);
-  if (manual) return manual;
-  const known = a.find(v => gender(v) === p[3]);
-  const google = a.find(v => /^Google US English$/i.test(v.name.trim()));
-  if (p[0] === 'us-f' && google && (!known || quality(google) >= quality(known))) return google;
-  if (known) return known;
-  if (prefs.allowFallback) {
-    const cleanVoices = voices.filter(v => !NOVELTY_RE.test(v.name));
-    const langMatch = cleanVoices.filter(v => v.lang.replace(/_/g, '-').toLowerCase().startsWith(p[1].toLowerCase()));
-    if (langMatch.length) return langMatch[0];
-    const anyEn = cleanVoices.filter(v => /^en/i.test(v.lang));
-    if (anyEn.length) return anyEn[0];
+function englishVoices() {
+  return voices.filter(v => /^en(?:-|$)/i.test(voiceLanguage(v)) && !NOVELTY_RE.test(v.name));
+}
+function voicePool(p) {
+  return englishVoices().filter(v => voiceLanguage(v) === p[1].toLowerCase())
+    .sort((a, b) => Number(gender(b) === p[3]) - Number(gender(a) === p[3]) || quality(b) - quality(a) || a.name.localeCompare(b.name));
+}
+function manualVoice(p) {
+  return voicePool(p).find(v => v.voiceURI === prefs.voices[p[0]]);
+}
+function loadVoices() {
+  voices = readVoices();
+  const available = Boolean(audioIndex.size);
+  for (const p of profiles) {
+    const el = $('#voice-' + p[0]);
+    const pool = voicePool(p);
+    const manual = manualVoice(p);
+    el.innerHTML = `<option value="">${available ? '教材の音声（推奨）' : '端末の音声を自動選択'}</option>` +
+      pool.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)}</option>`).join('');
+    el.value = manual?.voiceURI || '';
+    el.disabled = !pool.length;
+    $('#count-' + p[0]).textContent = manual ? `選択中 ${manual.name}` :
+      available ? `${p[2]}の教材音声` : pool.length ? `英語音声 ${pool.length}件` : '一覧に端末の英語音声がありません';
+  }
+  const count = englishVoices().length;
+  $('#quality-count').textContent = available ? `教材音声 4種類 ／ 端末の英語音声 ${count}件` : `端末の英語音声 ${count}件`;
+}
+
+function clipFor(text) {
+  const id = speechKey(text);
+  if (audioIndex.has(id)) return id;
+  if (/^[A-Z][a-z][a-z'-]*$/.test(text)) {
+    const lower = speechKey(text.toLowerCase());
+    if (audioIndex.has(lower)) return lower;
   }
   return null;
 }
-function ensureVoices() {
-  if (!voices.length && synth) voices = synth.getVoices() || [];
+function splitSentences(text) {
+  if (!Intl.Segmenter) return [text];
+  return [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)].map(s => speechText(s.segment)).filter(Boolean);
 }
-function loadVoices() {
-  voices = synth?.getVoices() || [];
-  for (const p of profiles) {
-    const el = $('#voice-' + p[0]), a = pool(p), v = chosen(p);
-    if (!el) continue;
-    const saved = a.find(w => w.voiceURI === prefs.voices?.[p[0]]);
-    el.innerHTML = '<option value="">推奨音声を自動選択</option>' + a.map(w => `<option value="${esc(w.voiceURI)}">${esc(w.name)}${gender(w) === '?' ? '（性別未確認）' : ''}</option>`).join('');
-    el.value = saved ? saved.voiceURI : '';
-    el.disabled = !a.length;
-    const note = $('#count-' + p[0]);
-    if (note) note.textContent = v ? '使用中：' + v.name + (quality(v) === 0 ? '（標準音声）' : gender(v) === '?' ? ' · 性別未確認' : '') : '高品質候補なし';
-    const test = document.querySelector('[data-voice-test="' + p[0] + '"]');
-    if (test) test.disabled = !v;
-  }
-  const count = $('#quality-count');
-  if (count) {
-    const usable = profiles.filter(p => pool(p).length > 0).length;
-    count.textContent = `高品質候補：${usable} / 4` + (voices.length ? `（端末音声 ${voices.length}件）` : ' · 音声一覧の取得待ち');
-  }
-  const selectedVoice = chosen(profile());
-  if ($('#testVoice')) $('#testVoice').disabled = !selectedVoice;
+function storedSelection(text) {
+  if (!audioIndex.size) return [];
+  const sentences = splitSentences(text).map(clipFor);
+  if (sentences.length && sentences.every(Boolean)) return sentences;
+  const words = [...text.matchAll(/[A-Za-z0-9][A-Za-z0-9]*(?:['/-][A-Za-z0-9]+)*/g)].map(m => clipFor(m[0]));
+  return words.length && words.every(Boolean) ? words : [];
 }
 
-function speakChunks(t, token, onDone) {
-  ensureVoices();
-  const p = profile();
-  const v = chosen(p);
-  if (!synth || !window.SpeechSynthesisUtterance || !v) {
-    clearActive();
-    status('音声を再生できません', p[2] + ' の音声が見つかりません。設定を確認してください。');
-    return;
+// Reuse the same media element for every turn. The first play() runs inside the tap handler.
+function playMedia(url, onStart, onDone, onError) {
+  let timeout;
+  let alive = true;
+  let began = false;
+  function cleanup() {
+    alive = false;
+    clearTimeout(timeout);
+    lessonAudio.removeEventListener('playing', started);
+    lessonAudio.removeEventListener('waiting', waiting);
+    lessonAudio.removeEventListener('ended', ended);
+    lessonAudio.removeEventListener('error', failed);
+    cancelPlayback = null;
   }
-  let chunks;
-  try { chunks = [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(t)].map(s => s.segment.trim()).filter(Boolean); }
-  catch { chunks = [t]; }
-  let cIdx = 0;
-  function nextChunk() {
-    if (token !== generation) return;
-    if (cIdx >= chunks.length) { onDone?.(); return; }
-    const u = new SpeechSynthesisUtterance(chunks[cIdx++]);
-    utterance = u;
-    u.lang = v.lang || p[1];
-    u.voice = v;
-    u.rate = Number(prefs.rate || 1);
-    u.pitch = 1;
-    u.onend = nextChunk;
-    u.onerror = e => {
-      if (token !== generation) return;
-      if (e.error === 'canceled' || e.error === 'interrupted') return;
-      clearActive();
-      status('再生できませんでした', e.error || '端末音声エラー');
+  function cancel() {
+    cleanup();
+    lessonAudio.pause();
+    lessonAudio.removeAttribute('src');
+    lessonAudio.load();
+  }
+  function fail(reason) {
+    if (!alive) return;
+    cancel();
+    onError(reason, began);
+  }
+  function waiting() {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => fail('timeout'), 12000);
+  }
+  function started() {
+    clearTimeout(timeout);
+    if (!began) { began = true; onStart(); }
+  }
+  function ended() { cleanup(); onDone(); }
+  function failed() { fail('media-error'); }
+
+  cancelPlayback = cancel;
+  lessonAudio.addEventListener('playing', started);
+  lessonAudio.addEventListener('waiting', waiting);
+  lessonAudio.addEventListener('ended', ended);
+  lessonAudio.addEventListener('error', failed);
+  lessonAudio.src = url;
+  lessonAudio.defaultPlaybackRate = lessonAudio.playbackRate = Number(prefs.rate);
+  waiting();
+  try { lessonAudio.play()?.catch(error => fail(error.name)); }
+  catch (error) { fail(error.name); }
+}
+
+function playStored(ids, p, onStart, onDone, onError) {
+  let index = 0;
+  let began = false;
+  function next() {
+    if (index === ids.length) { onDone(); return; }
+    const src = `audio/${AUDIO_VERSION}/${p[0]}/${ids[index++]}.mp3`;
+    playMedia(src, () => { began = true; onStart(); }, next, reason => onError(reason, began));
+  }
+  next();
+}
+
+function playDevice(text, p, voice, onStart, onDone, onError) {
+  const chunks = splitSentences(text).flatMap(sentence => sentence.match(/.{1,170}(?:\s|$)|\S+/g) || [sentence]);
+  let index = 0;
+  let began = false;
+  function next() {
+    if (index === chunks.length) { onDone(); return; }
+    const utterance = new SpeechSynthesisUtterance(chunks[index++].trim());
+    utterance.lang = voice?.lang || p[1];
+    if (voice) utterance.voice = voice;
+    utterance.rate = Number(prefs.rate);
+    let timeout = setTimeout(() => fail('timeout'), 5000);
+    let alive = true;
+    function cleanup() {
+      alive = false;
+      clearTimeout(timeout);
+      utterance.onstart = utterance.onend = utterance.onerror = null;
+      cancelPlayback = null;
+    }
+    function cancel() {
+      cleanup();
+      try { synth.cancel(); } catch {}
+    }
+    function fail(reason) {
+      if (!alive) return;
+      cancel();
+      onError(reason, began);
+    }
+    cancelPlayback = cancel;
+    utterance.onstart = () => {
+      began = true;
+      clearTimeout(timeout);
+      timeout = setTimeout(() => fail('timeout'), 35000);
+      onStart();
     };
-    try { synth.speak(u); } catch (e) { clearActive(); status('再生できませんでした', String(e.message || e)); }
+    utterance.onend = () => { cleanup(); next(); };
+    utterance.onerror = e => fail(e.error);
+    try { synth.speak(utterance); } catch { fail('speech-error'); }
   }
-  nextChunk();
+  next();
 }
 
-function speak(t, b = null) {
-  if (!t?.trim()) return;
-  if (b && b === activeBtn) { stop(); return; }
-  stop(false);
-  const token = generation;
-  last = t;
-  document.body.classList.add('is-speaking');
-  if (b && b.classList.contains('play-pill')) {
-    activeBtn = b;
-    activePrevHTML = b.innerHTML;
-    b.classList.add('playing');
-    b.innerHTML = '<span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span> 停止';
+function playLine(text, token, onDone) {
+  const t = speechText(text);
+  const p = profile();
+  const exact = clipFor(t);
+  voices = readVoices();
+  const manual = manualVoice(p);
+  const device = manual || voicePool(p)[0] || englishVoices()[0];
+  const hasSpeech = Boolean(synth && window.SpeechSynthesisUtterance);
+  const alternatives = [];
+  if (hasSpeech && manual) alternatives.push((start, error) => playDevice(t, p, manual, start, onDone, error));
+  if (exact) alternatives.push((start, error) => playStored([exact], p, start, onDone, error));
+  if (hasSpeech && !manual && prefs.allowFallback) alternatives.push((start, error) => playDevice(t, p, device, start, onDone, error));
+  if (!exact) {
+    const clips = storedSelection(t);
+    if (clips.length) alternatives.push((start, error) => playStored(clips, p, start, onDone, error));
   }
-  progress.stats.audioPlays = (progress.stats.audioPlays || 0) + 1;
-  saveProgress();
-  speakChunks(t, token, () => {
-    if (token === generation) clearActive();
-  });
+  let counted = false;
+  function started() {
+    if (counted || token !== generation) return;
+    counted = true;
+    progress.stats.audioPlays = (progress.stats.audioPlays || 0) + 1;
+    saveProgress();
+  }
+  function tryNext(reason, began) {
+    if (token !== generation) return;
+    const attempt = !began && alternatives.shift();
+    if (attempt) { attempt(started, tryNext); return; }
+    stop(false);
+    if (reason === 'NotAllowedError' || reason === 'not-allowed') {
+      status('ブラウザーの制限で音声を開始できませんでした。再生ボタンをもう一度押してください。');
+    } else if (!navigator.onLine) {
+      status('オフラインです。接続を確認するか、設定でダウンロード済みの端末音声を選んでください。');
+    } else {
+      status('音声を再生できませんでした。再読み込みするか、設定で別の英語音声をお試しください。');
+    }
+  }
+  tryNext();
+}
+
+function speak(text, button = null) {
+  if (!speechText(text)) return;
+  if (button && button === activeBtn) { stop(); return; }
+  stop();
+  last = text;
+  document.body.classList.add('is-speaking');
+  if (button && (button.classList.contains('play-pill') || button.dataset.lexSyn)) {
+    activeBtn = button;
+    activePrevHTML = button.innerHTML;
+    activePrevLabel = button.getAttribute('aria-label');
+    button.classList.add('playing');
+    button.setAttribute('aria-label', '再生を停止');
+    button.innerHTML = '<span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span> 停止';
+  }
+  playLine(text, generation, clearActive);
 }
 
 function animateTurnBar(el, ms) {
@@ -3455,16 +3612,22 @@ function animateTurnBar(el, ms) {
 function playDialogueSequence() {
   const turns = $$('.scene-turn');
   if (!turns.length) return;
-  stop(false);
+  stop();
   const myGen = generation;
   document.body.classList.add('is-speaking');
   let i = 0;
+
+  // Starting on a muted role still needs to unlock this media element in the user gesture.
+  if (audioIndex.size && mutedRoles.has(turns[0].dataset.turnSpeaker) && turns.some(el => !mutedRoles.has(el.dataset.turnSpeaker))) {
+    const silentClip = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+    playMedia(silentClip, () => {}, () => {}, () => {});
+  }
 
   function step() {
     if (myGen !== generation) return;
     if (i >= turns.length) {
       clearActive();
-      status('');
+      status();
       showToast('会話の再生が完了しました');
       return;
     }
@@ -3474,23 +3637,23 @@ function playDialogueSequence() {
     const pauseMs = Number(prefs.shadowPause || 0);
     $$('.scene-turn.turn-active').forEach(x => x.classList.remove('turn-active'));
     el.classList.add('turn-active');
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    el.scrollIntoView({ behavior: motion, block: 'center' });
 
     if (mutedRoles.has(sp)) {
       const wordCount = txt.trim().split(/\s+/).length;
       const wait = Math.max(2800, Math.round((wordCount * 420) / Number(prefs.rate || 1)));
-      status('シャドーイング／ロールプレイ', `Turn ${i + 1}/${turns.length}（${sp}：あなたの番です）`);
+      status(`ロールプレイ ${i + 1} / ${turns.length}（${sp}：あなたの番です）`);
       animateTurnBar(el, wait);
       seqTimer = setTimeout(() => { i++; step(); }, wait);
     } else {
-      status('シャドーイング再生中', `Turn ${i + 1} / ${turns.length} · ${sp}`);
-      progress.stats.audioPlays = (progress.stats.audioPlays || 0) + 1;
-      saveProgress();
-      speakChunks(txt, myGen, () => {
+      status(`シャドーイング ${i + 1} / ${turns.length} · ${sp}`);
+      cancelPlayback?.();
+      playLine(txt, myGen, () => {
         if (myGen !== generation) return;
         i++;
         if (pauseMs > 0 && i < turns.length) {
-          status('シャドーイング待機', `復唱タイム（${pauseMs / 1000}秒）…`);
+          status(`復唱タイム（${pauseMs / 1000}秒）…`);
           animateTurnBar(el, pauseMs);
           seqTimer = setTimeout(step, pauseMs);
         } else {
@@ -3503,13 +3666,22 @@ function playDialogueSequence() {
 }
 
 function change(k, v) { prefs[k] = v; save('settings-v7', prefs); apply(); }
-function closeMobileSidebar() { $('#sidebar').classList.remove('open'); $('#sidebarBackdrop').classList.remove('open'); }
-function toggleDesktopSidebar() { change('sidebarCollapsed', !prefs.sidebarCollapsed); }
+function setMobileSidebar(open) {
+  $('#sidebar').classList.toggle('open', open);
+  $('#sidebarBackdrop').classList.toggle('open', open);
+  $('#menu').setAttribute('aria-expanded', String(open));
+}
+function closeMobileSidebar() { setMobileSidebar(false); }
+function toggleDesktopSidebar() {
+  if (matchMedia('(max-width: 860px)').matches) setMobileSidebar(!$('#sidebar').classList.contains('open'));
+  else change('sidebarCollapsed', !prefs.sidebarCollapsed);
+}
 
 /* ===== Event Wiring ===== */
-$('#menu').onclick = () => { $('#sidebar').classList.toggle('open'); $('#sidebarBackdrop').classList.toggle('open'); };
+$('#menu').onclick = toggleDesktopSidebar;
 $('#toggleSidebar').onclick = toggleDesktopSidebar;
 $('#sidebarBackdrop').onclick = closeMobileSidebar;
+matchMedia('(max-width: 860px)').addEventListener('change', closeMobileSidebar);
 $('#openCmd').onclick = openCmd;
 $('#topStop').onclick = () => stop();
 $('#theme').onchange = e => change('theme', e.target.value);
@@ -3528,13 +3700,12 @@ $('#globalStop').onclick = () => stop();
 $('#clearWord').onclick = () => { stop(); resetLex(); };
 $('#replay').onclick = () => { let t = lexState?.w || last; if (t) speak(t); };
 
-const voiceSample = 'Could you walk me through the current business process? We need to reconcile the figures and confirm the next steps before proceeding.';
-$('#testVoice').onclick = () => speak(voiceSample);
+$('#testVoice').onclick = e => speak(VOICE_SAMPLE, e.currentTarget);
 $('#refreshVoices').onclick = () => { loadVoices(); showToast('音声一覧を再検出しました'); };
 for (const p of profiles) {
-  document.querySelector('[data-voice-test="' + p[0] + '"]').onclick = () => { stop(false); change('profile', p[0]); loadVoices(); speak(voiceSample); };
+  document.querySelector('[data-voice-test="' + p[0] + '"]').onclick = () => { change('profile', p[0]); speak(VOICE_SAMPLE); };
 }
-if (synth) synth.addEventListener('voiceschanged', loadVoices);
+synth?.addEventListener?.('voiceschanged', loadVoices);
 
 /* Backdrop Click to Close Dialogs */
 for (const dlg of [$('#cmdDialog'), $('#voiceDialog')]) {
@@ -3583,8 +3754,9 @@ function doFlashAgain() {
 function doFlashGood() {
   const cur = practiceState.deck[practiceState.idx];
   if (!cur) return;
-  practiceState.history.push({ idx: practiceState.idx, score: practiceState.score, pushed: false });
-  if (!isMastered(cur.cid, cur.idx1)) toggleMastered(cur.cid, cur.idx1, true);
+  const newlyMastered = !isMastered(cur.cid, cur.idx1);
+  practiceState.history.push({ idx: practiceState.idx, score: practiceState.score, pushed: false, newlyMastered });
+  if (newlyMastered) toggleMastered(cur.cid, cur.idx1, true);
   practiceState.score++;
   practiceState.idx++;
   practiceState.flipped = false;
@@ -3600,6 +3772,12 @@ function doFlashUndo() {
   const prev = practiceState.history.pop();
   if (!prev) return;
   if (prev.pushed) { practiceState.deck.pop(); practiceState.missed.pop(); }
+  if (prev.newlyMastered) {
+    const card = practiceState.deck[prev.idx];
+    delete progress.mastered[termKey(card.cid, card.idx1)];
+  }
+  if (practiceState.done) progress.stats.quizzesDone = Math.max(0, (progress.stats.quizzesDone || 0) - 1);
+  if (prev.newlyMastered || practiceState.done) saveProgress();
   practiceState.idx = prev.idx;
   practiceState.score = prev.score;
   practiceState.flipped = false;
@@ -3749,13 +3927,17 @@ document.addEventListener('click', async e => {
         showToast('クリップボードにコピーしました');
         setTimeout(() => b.textContent = prevTxt, 1400);
       } catch {
-        let ta = document.createElement('textarea');
+        const ta = document.createElement('textarea');
         ta.value = b.dataset.copy;
+        ta.readOnly = true;
+        ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
         document.body.appendChild(ta);
-        ta.select();
-        let ok = document.execCommand('copy');
-        ta.remove();
-        showToast(ok ? 'コピーしました' : 'コピーできませんでした');
+        try {
+          ta.select();
+          ta.setSelectionRange(0, ta.value.length);
+          showToast(document.execCommand('copy') ? 'コピーしました' : 'コピーできませんでした');
+        } catch { showToast('コピーできませんでした。英文を長押ししてコピーしてください。'); }
+        finally { ta.remove(); b.focus({ preventScroll: true }); }
       }
       return;
     }
@@ -3770,7 +3952,7 @@ document.addEventListener('click', async e => {
 
   // Role-hidden dialogue reveal on click
   const hiddenTurn = e.target.closest('.scene-turn.role-hidden');
-  if (hiddenTurn && !e.target.closest('button, a, [data-word]')) {
+  if (hiddenTurn && !e.target.closest('button, a') && (!hiddenTurn.classList.contains('turn-revealed') || !e.target.closest('[data-word]'))) {
     hiddenTurn.classList.toggle('turn-revealed');
     return;
   }
@@ -3793,7 +3975,7 @@ document.addEventListener('click', async e => {
 
 /* Keyboard Shortcuts */
 window.addEventListener('hashchange', route);
-window.addEventListener('pagehide', () => stop(false));
+window.addEventListener('pagehide', () => stop());
 document.addEventListener('keydown', e => {
   const modalOpen = $('#cmdDialog')?.open || $('#voiceDialog')?.open;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
